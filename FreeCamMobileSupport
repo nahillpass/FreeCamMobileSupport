@@ -1,0 +1,156 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+local camera = Workspace.CurrentCamera
+local mouse = player:GetMouse()
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "FreeCamGui"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "ToggleBtn"
+toggleBtn.Size = UDim2.new(0, 50, 0, 50)
+toggleBtn.Position = UDim2.new(1, -70, 0, 50) 
+toggleBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleBtn.Text = "📷"
+toggleBtn.TextSize = 30
+toggleBtn.Font = Enum.Font.SourceSans
+toggleBtn.BorderSizePixel = 0
+toggleBtn.Parent = gui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 8)
+corner.Parent = toggleBtn
+
+local sliderBg = Instance.new("Frame")
+sliderBg.Name = "SliderBg"
+sliderBg.Size = UDim2.new(0, 50, 0, 150)
+sliderBg.Position = UDim2.new(0, 0, 1, 10)
+sliderBg.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+sliderBg.BorderSizePixel = 0
+sliderBg.Parent = toggleBtn
+
+local sliderCorner = Instance.new("UICorner")
+sliderCorner.CornerRadius = UDim.new(0, 8)
+sliderCorner.Parent = sliderBg
+
+local sliderFill = Instance.new("Frame")
+sliderFill.Name = "SliderFill"
+sliderFill.Size = UDim2.new(1, 0, 0.2, 0)
+sliderFill.Position = UDim2.new(0, 0, 0.8, 0)
+sliderFill.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+sliderFill.BorderSizePixel = 0
+sliderFill.Parent = sliderBg
+
+local sliderBtn = Instance.new("TextButton")
+sliderBtn.Name = "SliderBtn"
+sliderBtn.Size = UDim2.new(1, 0, 1, 0)
+sliderBtn.BackgroundTransparency = 1
+sliderBtn.Text = ""
+sliderBtn.Parent = sliderBg
+
+local speedLabel = Instance.new("TextLabel")
+speedLabel.Size = UDim2.new(1, 0, 0, 20)
+speedLabel.Position = UDim2.new(0, 0, -0.2, 0)
+speedLabel.BackgroundTransparency = 1
+speedLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+speedLabel.Text = "20"
+speedLabel.Parent = sliderBg
+
+local enabled = false
+local speed = 20
+local draggingSlider = false
+local cameraPos = CFrame.new()
+local lookAngles = Vector2.new()
+
+local function updateSlider(input)
+    local relativeY = input.Position.Y - sliderBg.AbsolutePosition.Y
+    local scale = math.clamp(1 - (relativeY / sliderBg.AbsoluteSize.Y), 0, 1)
+    sliderFill.Size = UDim2.new(1, 0, scale, 0)
+    sliderFill.Position = UDim2.new(0, 0, 1 - scale, 0)
+    speed = math.floor(scale * 100)
+    speedLabel.Text = tostring(speed)
+end
+
+sliderBtn.MouseButton1Down:Connect(function() draggingSlider = true end)
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        draggingSlider = false
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if draggingSlider and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        updateSlider(input)
+    end
+    
+    if enabled and not draggingSlider then
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            local delta = input.Delta
+            if input.UserInputType == Enum.UserInputType.Touch and not game:GetService("UserInputService"):GetFocusedTextBox() then
+                 -- Touch look sensitivity
+                lookAngles = lookAngles - Vector2.new(delta.Y * 0.005, delta.X * 0.005)
+            elseif input.UserInputType == Enum.UserInputType.MouseMovement then
+                 -- Mouse look sensitivity
+                lookAngles = lookAngles - Vector2.new(delta.Y * 0.003, delta.X * 0.003)
+            end
+            lookAngles = Vector2.new(math.clamp(lookAngles.X, -1.5, 1.5), lookAngles.Y)
+        end
+    end
+end)
+
+local function enableFreeCam()
+    enabled = true
+    camera.CameraType = Enum.CameraType.Scriptable
+    cameraPos = camera.CFrame
+    local rx, ry, rz = camera.CFrame:ToEulerAnglesYXZ()
+    lookAngles = Vector2.new(rx, ry)
+    toggleBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 0)
+    if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+        player.Character.HumanoidRootPart.Anchored = true
+    end
+end
+
+local function disableFreeCam()
+    enabled = false
+    camera.CameraType = Enum.CameraType.Custom
+    toggleBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+        player.Character.HumanoidRootPart.Anchored = false
+    end
+end
+
+toggleBtn.MouseButton1Click:Connect(function()
+    if enabled then disableFreeCam() else enableFreeCam() end
+end)
+
+RunService.RenderStepped:Connect(function(dt)
+    if enabled then
+        local moveVector = Vector3.new()
+        if player.Character and player.Character:FindFirstChild("Humanoid") then
+            moveVector = player.Character.Humanoid.MoveDirection
+        end
+        
+        local currentCFrame = CFrame.new(cameraPos.Position) * CFrame.fromEulerAnglesYXZ(lookAngles.X, lookAngles.Y, 0)
+        
+        local moveX = moveVector.X * speed * dt * 5 
+        local moveZ = moveVector.Z * speed * dt * 5
+        local moveY = moveVector.Y * speed * dt * 5 
+
+        local relativeMove = currentCFrame:VectorToWorldSpace(Vector3.new(moveX, 0, moveZ)) 
+        
+        -- Fix for using humanoid move direction which is relative to camera already in most control schemes
+        -- If we use humanoid.MoveDirection, it is world space. We just add it.
+        
+        local finalMove = moveVector * speed * dt * 2
+        
+        cameraPos = CFrame.new(cameraPos.Position + finalMove) 
+        camera.CFrame = CFrame.new(cameraPos.Position) * CFrame.fromEulerAnglesYXZ(lookAngles.X, lookAngles.Y, 0)
+    end
+end)
